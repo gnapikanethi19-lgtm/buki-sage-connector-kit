@@ -8,6 +8,8 @@
 
 import { FINANCE_SOURCES, HR_SOURCES, type FinanceSource, type HrSource } from "../types";
 import { bamboohrProvider } from "../bamboohr/provider";
+import { sageProvider } from "../sage/provider";
+import { sageSampleProvider } from "../sage/sample-provider";
 import type { FinanceProvider, HrProvider, ProviderRegistry } from "./types";
 
 export type { FinanceProvider, HrProvider, ProviderHealth, ProviderRegistry } from "./types";
@@ -16,9 +18,13 @@ export const providers: ProviderRegistry = {
   hr: {
     bamboohr: bamboohrProvider,
   },
-  finance: {
-    // register sage here: sage: sageProvider,
-  },
+ finance: {
+  sage:
+    process.env.SAGE_MODE?.trim().toLowerCase() === "sample"
+      ? sageSampleProvider
+      : sageProvider,
+},
+  
 };
 
 /** The HR source named by HR_SOURCE. Defaults to bamboohr; anything unknown is an error, not a fallback. */
