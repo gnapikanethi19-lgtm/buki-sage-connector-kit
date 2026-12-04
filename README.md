@@ -285,3 +285,35 @@ Vivek Chandrasekar, vivek@mybuki.ai.
 ---
 
 Copyright MyBuki, Inc. Published for the Bring Sage into Buki evaluation. You may clone and change it for your submission. No other use.
+## Current Implementation Progress
+
+The Sage connector has been implemented and tested in sample mode.
+
+### Implemented
+- Sage raw API types
+- Sage data normalization
+- Sage sample data provider
+- Sage live provider implementation
+- OAuth authorization and token handling code
+- Sage provider registration
+- Finance synchronization
+- Finance module display and question answering
+- Unit tests for Sage normalization
+
+### Verification Results
+- 6 test files passed
+- 31 tests passed
+- TypeScript typecheck passed
+- Sample finance synchronization completed successfully
+
+### Pending Verification
+- Obtain an eligible Sage Accounting trial business
+- Complete real Sage OAuth authorization
+- Verify live access and refresh token storage
+- Fetch and validate real Sage accounting records
+- Verify live pagination and token refresh
+- Test scheduled synchronization after changing an invoice in Sage
+
+**Current limitation:** The project currently uses `SAGE_MODE=sample`. Live Sage Accounting authorization and data synchronization have not yet been verified.
+
+The sample data is fictional and must not be presented as real Sage business data.
