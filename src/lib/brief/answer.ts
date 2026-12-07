@@ -323,8 +323,8 @@ const FINANCE_RULES: Rule<FinCtx>[] = [
       };
     },
   },
-  {
-    pattern: /^(?:who owes us(?: money)?|overdue invoices|what is overdue|what's overdue|overdue receivables|which invoices are overdue)$/,
+  {pattern: /^(?:who owes us(?: money)?|overdue|overdue invoices|what is overdue|what's overdue|overdue receivables|which invoices are overdue)$/,
+
     answer: (_m, ctx) => {
       if (!ctx.fin.invoices.length) {
         return { answer: `No invoices are on file from ${ctx.sourceLabel}, so there is nothing to call overdue.`, figures: [], cited: ctx.cited };
@@ -345,6 +345,51 @@ const FINANCE_RULES: Rule<FinCtx>[] = [
     },
   },
   {
+        pattern: /^(?:(?:how much (?:money )?is outstanding)|(?:what is|what's) outstanding|(?:show(?: me)? )?outstanding(?: invoices| receivables)?|total outstanding|outstanding balance)$/,
+    answer: (_m, ctx) => {
+      if (!ctx.fin.invoices.length) {
+        return {
+          answer: `No invoices are on file from ${ctx.sourceLabel}, so there is no outstanding figure.`,
+          figures: [],
+          cited: ctx.cited,
+        };
+      }
+
+      const customers = topCustomersByOutstanding(
+        ctx.fin.invoices,
+        ctx.fin.parties,
+        ctx.fin.invoices.length,
+      );
+
+      const total: Money = new Map();
+
+      for (const customer of customers) {
+        for (const [currency, amount] of customer.outstanding) {
+          total.set(currency, (total.get(currency) ?? 0) + amount);
+        }
+      }
+
+      if (!customers.length) {
+        return {
+          answer: `There are no outstanding sales invoices, by ${cite(ctx)}.`,
+          figures: [{ label: "Total outstanding", value: "0" }],
+          cited: ctx.cited,
+        };
+      }
+
+      const shown = customers.slice(0, 10);
+
+      return {
+        answer: `${moneyList(total)} is outstanding across ${plural(customers.length, "customer")}: ${shown.map((c) => `${c.name} ${moneyList(c.outstanding)}`).join("; ")}${customers.length > shown.length ? "; and more" : ""}${notConverted(total)}. By ${cite(ctx)}.`,
+        figures: [
+          ...moneyFigures("Total outstanding", total),
+          ...shown.flatMap((c) => moneyFigures(c.name, c.outstanding)),
+        ],
+        cited: ctx.cited,
+      };
+    },
+  },
+{
     pattern: new RegExp(String.raw`^(?:what did we spend on|how much did we spend on|spend on|spending on) (.+?)\s+${MONTH_PHRASE}$`),
     answer: (m, ctx) => {
       const ym = resolveMonth(m[2], ctx.now);

@@ -10,11 +10,23 @@ import type {
 } from "../types";
 
 import { SageClient } from "./client";
-import { normalizeLedgerAccounts } from "./normalize";
+import {
+  normalizeLedgerAccounts,
+  normalizeSageContacts,
+  normalizeSageInvoice,
+  normalizeSageBankTransactions,
+} from "./normalize";
+
 import { readSageTokens, saveSageTokens } from "./token-store";
 import { refreshSageToken } from "./auth";
 import type { SageTokenResponse } from "./auth";
-import type { SageLedgerAccount } from "./raw/types";
+
+import type {
+  SageLedgerAccount,
+  SageContact,
+  SageInvoice,
+  SageBankTransaction,
+} from "./raw/types";
 
 async function getSageClient(): Promise<SageClient> {
   const businessId = process.env.SAGE_BUSINESS_ID;
@@ -37,7 +49,6 @@ async function getSageClient(): Promise<SageClient> {
 
   let tokens: SageTokenResponse = storedTokens;
 
-  // Refresh the access token if it is close to expiry.
   if (Date.now() >= expiresAt - 30000) {
     tokens = await refreshSageToken(storedTokens.refresh_token);
     await saveSageTokens(tokens);
@@ -55,6 +66,7 @@ export const sageProvider: FinanceProvider = {
   async health() {
     try {
       const client = await getSageClient();
+
       await client.getAll<SageLedgerAccount>("ledger_accounts");
 
       return {
@@ -82,16 +94,39 @@ export const sageProvider: FinanceProvider = {
   },
 
   async parties(): Promise<Party[]> {
-    throw new Error("Sage contacts integration is not implemented yet.");
+    const client = await getSageClient();
+
+    const records =
+      await client.getAll<SageContact>("contacts");
+
+    return normalizeSageContacts(records);
   },
 
   async invoices(): Promise<Invoice[]> {
-    throw new Error("Sage invoices integration is not implemented yet.");
+    const client = await getSageClient();
+
+    const [salesRecords, purchaseRecords] = await Promise.all([
+      client.getAll<SageInvoice>("sales_invoices"),
+      client.getAll<SageInvoice>("purchase_invoices"),
+    ]);
+
+    const salesInvoices = salesRecords
+      .map((record) => normalizeSageInvoice(record, "sales"))
+      .filter((invoice): invoice is Invoice => invoice !== null);
+
+    const purchaseInvoices = purchaseRecords
+      .map((record) => normalizeSageInvoice(record, "purchase"))
+      .filter((invoice): invoice is Invoice => invoice !== null);
+
+    return [...salesInvoices, ...purchaseInvoices];
   },
 
   async bankTransactions(): Promise<BankTransaction[]> {
-    throw new Error(
-      "Sage bank transactions integration is not implemented yet."
-    );
+    const client = await getSageClient();
+
+    const records =
+      await client.getAll<SageBankTransaction>("bank_transactions");
+
+    return normalizeSageBankTransactions(records);
   },
 };
