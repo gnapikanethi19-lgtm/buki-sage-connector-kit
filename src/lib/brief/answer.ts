@@ -11,7 +11,6 @@
  * Two groups of patterns, one per domain. Each reads only its own part of the
  * store and cites only that.
  */
-
 import { SOURCE_LABEL, type AnySource, type Employee } from "../../data/canonical/types";
 import type { FinanceStore, HrStore, Store } from "../store/store";
 import { fmtDate, fmtMoney, monthBefore, monthLabel, monthNumber, plural, yearMonth } from "../format";
@@ -32,6 +31,7 @@ import {
   cashByBankAccount,
   overdueReceivables,
   salesInvoicedIn,
+  spendByAccountIn,
   spendOnAccountIn,
   topCustomersByOutstanding,
   type Money,
@@ -389,30 +389,83 @@ const FINANCE_RULES: Rule<FinCtx>[] = [
       };
     },
   },
+
 {
-    pattern: new RegExp(String.raw`^(?:what did we spend on|how much did we spend on|spend on|spending on) (.+?)\s+${MONTH_PHRASE}$`),
-    answer: (m, ctx) => {
-      const ym = resolveMonth(m[2], ctx.now);
-      if (!ym) return { answer: CANNOT_ANSWER, figures: [], cited: ctx.cited };
-      if (!ctx.fin.invoices.length) {
-        return { answer: `No invoices are on file from ${ctx.sourceLabel}, so there is no spend figure for ${monthLabel(ym)}.`, figures: [], cited: ctx.cited };
-      }
-      const rows = spendOnAccountIn(ctx.fin.invoices, ctx.fin.accounts, ym, m[1]);
-      if (!rows.length) {
-        return { answer: `No purchase invoice lines in ${monthLabel(ym)} are posted to an account called "${m[1].trim()}", by ${cite(ctx)}.`, figures: [], cited: ctx.cited };
-      }
-      const total: Money = new Map();
-      for (const r of rows) for (const [ccy, v] of r.total) total.set(ccy, (total.get(ccy) ?? 0) + v);
-      const lines = rows.reduce((n, r) => n + r.lines, 0);
+  pattern: new RegExp(String.raw`^(?:how much did we spend|what was our total spend|total spend)\s+${MONTH_PHRASE}$`),
+  answer: (m, ctx) => {
+    const ym = resolveMonth(m[1], ctx.now);
+    if (!ym) return { answer: CANNOT_ANSWER, figures: [], cited: ctx.cited };
+
+    const rows = spendByAccountIn(ctx.fin.invoices, ctx.fin.accounts, ym);
+
+    if (!rows.length) {
       return {
-        answer: `${moneyList(total)} was spent on ${rows.map((r) => r.name).join(", ")} in ${monthLabel(ym)}, from ${plural(lines, "purchase invoice line")}${notConverted(total)}. By ${cite(ctx)}.`,
-        figures: rows.flatMap((r) => moneyFigures(r.name, r.total)),
+        answer: `No purchase invoice lines are on file for ${monthLabel(ym)}, by ${cite(ctx)}.`,
+        figures: [],
         cited: ctx.cited,
       };
-    },
+    }
+
+    const total: Money = new Map();
+    for (const r of rows) {
+      for (const [ccy, v] of r.total) {
+        total.set(ccy, (total.get(ccy) ?? 0) + v);
+      }
+    }
+
+    const lines = rows.reduce((n, r) => n + r.lines, 0);
+
+    return {
+      answer: `${moneyList(total)} was spent in ${monthLabel(ym)}, across ${plural(lines, "purchase invoice line")}${notConverted(total)}. By ${cite(ctx)}.`,
+      figures: rows.flatMap((r) => moneyFigures(r.name, r.total)),
+      cited: ctx.cited,
+    };
   },
-  {
-    pattern: /^(?:(?:who are )?(?:our )?biggest customers|top customers|largest customers|(?:who are )?(?:our )?top (?:five|5) customers)$/,
+},
+
+
+{
+  pattern: new RegExp(String.raw`^(?:what did we spend on|how much did we spend on|spend on|spending on) (.+?)\s+${MONTH_PHRASE}$`),
+  answer: (m, ctx) => {
+    const ym = resolveMonth(m[2], ctx.now);
+    if (!ym) return { answer: CANNOT_ANSWER, figures: [], cited: ctx.cited };
+
+    if (!ctx.fin.invoices.length) {
+      return {
+        answer: `No invoices are on file from ${ctx.sourceLabel}, so there is no spend figure for ${monthLabel(ym)}.`,
+        figures: [],
+        cited: ctx.cited,
+      };
+    }
+
+    const rows = spendOnAccountIn(ctx.fin.invoices, ctx.fin.accounts, ym, m[1]);
+
+    if (!rows.length) {
+      return {
+        answer: `No purchase invoice lines in ${monthLabel(ym)} are posted to an account called "${m[1].trim()}", by ${cite(ctx)}.`,
+        figures: [],
+        cited: ctx.cited,
+      };
+    }
+
+    const total: Money = new Map();
+    for (const r of rows) {
+      for (const [ccy, v] of r.total) {
+        total.set(ccy, (total.get(ccy) ?? 0) + v);
+      }
+    }
+
+    const lines = rows.reduce((n, r) => n + r.lines, 0);
+
+    return {
+      answer: `${moneyList(total)} was spent on ${rows.map((r) => r.name).join(", ")} in ${monthLabel(ym)}, from ${plural(lines, "purchase invoice line")}${notConverted(total)}. By ${cite(ctx)}.`,
+      figures: rows.flatMap((r) => moneyFigures(r.name, r.total)),
+      cited: ctx.cited,
+    };
+  },
+},
+ {
+   pattern: /^(?:(?:who are )?(?:our )?biggest customers|top customers|largest customers|(?:who are )?(?:our )?top (?:five|5) customers)$/,
     answer: (_m, ctx) => {
       if (!ctx.fin.invoices.length) {
         return { answer: `No invoices are on file from ${ctx.sourceLabel}, so there is no customer ranking to give.`, figures: [], cited: ctx.cited };
